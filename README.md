@@ -144,6 +144,14 @@ download still stops publication; feeds are never silently skipped.
 
 Windows PowerShell 5.1 is not supported.
 
+## HaGeZi TIF baseline review (December 17, 2026)
+
+The full TIF list remains enabled for Balanced and Strict at its existing URL. Its reviewed baseline was reset to 834,840 unique domains (50% tolerance, accepted range 417,420–1,252,260) after the [upstream file header](https://github.com/hagezi/dns-blocklists/blob/de32df1caef2ceacb1b7d0587aa8b4d2881e818a/adblock/tif.txt#L1-L14) and [upstream README](https://github.com/hagezi/dns-blocklists/blob/de32df1caef2ceacb1b7d0587aa8b4d2881e818a/README.md#tif) independently confirmed the count in the [failed job](https://github.com/mickpletcher/PiHole-Blocklist/actions/runs/50028207655/job/154218856587). The prior baseline rejected all three complete-looking downloads. A smaller upstream list does not itself establish equivalent protection.
+
+The CSV format `AdblockCounted` uses the ordinary Adblock parser but additionally requires the leading `[Adblock Plus]` header and exactly one positive `! Number of entries:` declaration in its comment header, matching the actual deduplicated valid domain count. Missing, malformed, conflicting/duplicate, or mismatched declarations fail within the existing retry budget. The reviewed lower and upper count bounds still apply even to self-consistent declarations; the upstream number never changes the baseline automatically. Other formats do not require this provider-specific header. This is a consistency check, not an authenticity guarantee.
+
+If a source count drifts outside its baseline, inspect the job logs and compare upstream release documentation, header and a full parsed download. Review the coverage impact before proposing a source-specific baseline change in the CSV. Do not widen thresholds, skip feeds or substitute stale cached data merely to restore a green workflow. After an approved repair, verify all four profile builds, run the publication workflow on main, and check the generated branch README and per-profile metadata for a new timestamp and commit. The November 27 snapshot remains live until a fully successful publication. The validation workflow also checks successful retrieval on the third attempt using a deterministic mock response sequence.
+
 ## Local Validation
 
 Regenerate the source documentation and validate metadata:
@@ -239,7 +247,7 @@ Do not enable a source with `Format=AdblockTld`. Create a separate Pi-hole regex
 
 ## Automation
 
-The `Validate` workflow runs on pull requests and pushes to `main`. It checks generated documentation, inventory metadata, Pester tests, PowerShell analysis, Markdown formatting, and live source URLs.
+The `Validate` workflow runs on pull requests and pushes to `main`. It checks generated documentation, inventory metadata, Pester tests, PowerShell analysis, Markdown formatting, live source URLs, and all four live profile builds in a temporary directory. Validation does not publish lists.
 
 The daily update workflow builds every profile in a temporary directory. A successful run replaces the orphan `generated` branch using a lease-protected force push. A generated snapshot is also tracked on `main` for legacy URL compatibility, but the workflow does not refresh that snapshot.
 

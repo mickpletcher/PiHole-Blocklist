@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-17
+
+- Reviewed the full HaGeZi TIF upstream release and manually corrected its stale expected count from 2,224,519 to 834,840; retain 50% tolerance and the original URL, enablement and profile membership.
+- Added opt-in AdblockCounted payload consistency validation: a valid leading Adblock header and one positive declared entry count matching parsed unique domains are required in addition to both configured baseline bounds. Retry budget and fail-closed publication remain unchanged.
+- Regenerated source catalogs; added regression tests for complete responses, in-range truncation, invalid or missing declarations, duplicate/unsupported rules, out-of-range self-consistent lists, exhaustion and recovery, unchanged artifacts and the TIF configuration.
+- Corrected the new final-attempt recovery fixture after initial CI (54/55 tests passed); use a deterministic queue rather than a mock-scoped counter. Production safeguards are unchanged.
+- Added all-profile live build validation to the read-only validation workflow, without changing the publishing workflow.
+- Reviewed README, assessment and changelog together. Last verified publication was November 27; successful remote validation and a new generated snapshot are required to declare recovery.
+
+
 ## 2026-11-05
 
 - Disabled retired URLhaus and ThreatFox hostfile feeds with explicit coverage-loss caveats, without claiming equivalent protection from remaining sources.
