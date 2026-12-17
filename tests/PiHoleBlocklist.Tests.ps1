@@ -292,6 +292,89 @@ Test,Fixture,https://example.invalid/list.txt,true,Balanced,Adblock,Moderate,2,1
         Should -Invoke -ModuleName PiHoleBlocklist Invoke-WebRequest -Times 1 -Exactly
     }
 
+    It 'keeps the reviewed full TIF baseline and explicit counted format in both profiles' {
+        $inventory = Import-Csv (Join-Path $PSScriptRoot '../pihole-blocklist-sources.csv')
+        $tif = @($inventory | Where-Object Source -eq 'Threat Intelligence Feeds')
+        $tif.Count | Should -Be 1
+        $tif[0].URL | Should -Be 'https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt'
+        $tif[0].Enabled | Should -Be 'true'
+        $tif[0].Profiles | Should -Be 'Balanced;Strict'
+        $tif[0].Format | Should -Be 'AdblockCounted'
+        $tif[0].ExpectedDomains | Should -Be '834840'
+        $tif[0].MaxChangePercent | Should -Be '50'
+    }
+
+    It 'accepts a reviewed counted feed with the matching header and unique domain count' {
+        $row = Import-Csv $script:sourceCsv
+        $row.Format = 'AdblockCounted'
+        $row.MaxChangePercent = 50
+        $row | Export-Csv $script:sourceCsv -NoTypeInformation
+        Mock -ModuleName PiHoleBlocklist Invoke-WebRequest {
+            [pscustomobject]@{
+                Content = "[Adblock Plus]`r`n! Number of entries: 2`r`n!`r`n||a.example^`r`n||b.example^`r`n"
+                Headers = @{ 'Content-Type' = 'text/plain' }
+            }
+        }
+        $result = Invoke-PiHoleListBuild -SourceCsv $script:sourceCsv -ProjectAllowlistPath $script:allowlist -ProjectDenylistPath $script:denylist -OutputDirectory $script:output
+        $result.sources[0].parsedDomains | Should -Be 2
+        $result.sources[0].expectedDomains | Should -Be 2
+        Should -Invoke -ModuleName PiHoleBlocklist Invoke-WebRequest -Times 1 -Exactly
+    }
+
+    It 'rejects counted feeds with <Label> without replacing existing artifacts' -ForEach @(
+        @{ Label = 'in-range truncation'; Body = "[Adblock Plus]`n! Number of entries: 2`n||a.example^"; Expected = 2; ErrorKind = 'declared-count-mismatch' }
+        @{ Label = 'duplicate rules'; Body = "[Adblock Plus]`n! Number of entries: 2`n||a.example^`n||A.example^"; Expected = 2; ErrorKind = 'declared-count-mismatch' }
+        @{ Label = 'unsupported rule'; Body = "[Adblock Plus]`n! Number of entries: 2`n||a.example^`n||invalid^"; Expected = 2; ErrorKind = 'declared-count-mismatch' }
+        @{ Label = 'missing header'; Body = "||a.example^`n||b.example^"; Expected = 2; ErrorKind = 'invalid-declared-count' }
+        @{ Label = 'missing declaration'; Body = "[Adblock Plus]`n||a.example^`n||b.example^"; Expected = 2; ErrorKind = 'invalid-declared-count' }
+        @{ Label = 'duplicate declarations'; Body = "[Adblock Plus]`n! Number of entries: 2`n! Number of entries: 2`n||a.example^`n||b.example^"; Expected = 2; ErrorKind = 'invalid-declared-count' }
+        @{ Label = 'declaration after data'; Body = "[Adblock Plus]`n||a.example^`n||b.example^`n! Number of entries: 2"; Expected = 2; ErrorKind = 'invalid-declared-count' }
+        @{ Label = 'invalid declaration'; Body = "[Adblock Plus]`n! Number of entries: secret`n||a.example^`n||b.example^"; Expected = 2; ErrorKind = 'invalid-declared-count' }
+        @{ Label = 'zero declaration'; Body = "[Adblock Plus]`n! Number of entries: 0`n||a.example^"; Expected = 2; ErrorKind = 'invalid-declared-count' }
+        @{ Label = 'overflowing declaration'; Body = "[Adblock Plus]`n! Number of entries: 99999999999999999999999`n||a.example^"; Expected = 2; ErrorKind = 'invalid-declared-count' }
+        @{ Label = 'self-consistent count below old bounds'; Body = "[Adblock Plus]`n! Number of entries: 2`n||a.example^`n||b.example^"; Expected = 6; ErrorKind = 'Parsed count outside baseline' }
+        @{ Label = 'self-consistent count above bounds'; Body = "[Adblock Plus]`n! Number of entries: 4`n||a.example^`n||b.example^`n||c.example^`n||d.example^"; Expected = 2; ErrorKind = 'Parsed count outside baseline' }
+    ) {
+        $row = Import-Csv $script:sourceCsv
+        $row.Format = 'AdblockCounted'
+        $row.ExpectedDomains = $Expected
+        $row.MaxChangePercent = 50
+        $row | Export-Csv $script:sourceCsv -NoTypeInformation
+        $script:body = $Body
+        Mock -ModuleName PiHoleBlocklist Invoke-WebRequest {
+            [pscustomobject]@{ Content = $script:body; Headers = @{ 'Content-Type' = 'text/plain' } }
+        }
+        New-Item -Path $script:output -ItemType Directory | Out-Null
+        foreach ($name in 'curated-blocklist.txt', 'curated-whitelist.txt', 'curated-project-denylist.txt', 'build-metadata-balanced.json') {
+            Set-Content (Join-Path $script:output $name) 'existing artifact'
+        }
+        $before = @(Get-ChildItem $script:output | Get-FileHash | Select-Object -ExpandProperty Hash)
+        { Invoke-PiHoleListBuild -SourceCsv $script:sourceCsv -ProjectAllowlistPath $script:allowlist -ProjectDenylistPath $script:denylist -OutputDirectory $script:output } | Should -Throw "*$ErrorKind*"
+        @(Get-ChildItem $script:output | Get-FileHash | Select-Object -ExpandProperty Hash) | Should -Be $before
+        Should -Invoke -ModuleName PiHoleBlocklist Invoke-WebRequest -Times 3 -Exactly
+        Should -Invoke -ModuleName PiHoleBlocklist Start-Sleep -Times 2 -Exactly
+    }
+
+    It 'recovers when the counted list is complete on the final attempt' {
+        $row = Import-Csv $script:sourceCsv
+        $row.Format = 'AdblockCounted'
+        $row.MaxChangePercent = 50
+        $row | Export-Csv $script:sourceCsv -NoTypeInformation
+        InModuleScope PiHoleBlocklist { $script:requestCount = 0 }
+        Mock -ModuleName PiHoleBlocklist Invoke-WebRequest {
+            $script:requestCount++
+            $body = "[Adblock Plus]`n! Number of entries: 2`n||a.example^"
+            if ($script:requestCount -eq 3) {
+                $body += "`n||b.example^"
+            }
+            [pscustomobject]@{ Content = $body; Headers = @{ 'Content-Type' = 'text/plain' } }
+        }
+        $result = Invoke-PiHoleListBuild -SourceCsv $script:sourceCsv -ProjectAllowlistPath $script:allowlist -ProjectDenylistPath $script:denylist -OutputDirectory $script:output
+        $result.sources[0].parsedDomains | Should -Be 2
+        Should -Invoke -ModuleName PiHoleBlocklist Invoke-WebRequest -Times 3 -Exactly
+        Should -Invoke -ModuleName PiHoleBlocklist Start-Sleep -Times 2 -Exactly
+    }
+
     It 'requires the DisabledReason source column' {
         @'
 Category,Source,URL,Enabled,Profiles,Format,Risk,ExpectedDomains,MaxChangePercent

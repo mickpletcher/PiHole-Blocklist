@@ -138,13 +138,53 @@ function Get-SourceInventory {
     return $rows
 }
 
+# Counted Adblock feeds provide a count in the leading comment header.
+# Treat absent, malformed, duplicated, and overflowing declarations as invalid.
+function Get-AdblockDeclaredEntryCount {
+    param([string]$Content)
+
+    $reader = [System.IO.StringReader]::new($Content)
+    try {
+        if ($reader.ReadLine() -cne '[Adblock Plus]') {
+            return $null
+        }
+
+        $declaredCount = $null
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $line = $line.Trim()
+            if ($line.Length -eq 0) {
+                continue
+            }
+            if (-not $line.StartsWith('!')) {
+                break
+            }
+            if ($line -notmatch '^!\s*Number of entries\b') {
+                continue
+            }
+            $declaration = [regex]::Match($line, '^!\s*Number of entries\s*:\s*([0-9]+)$', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+            $candidate = 0L
+            if ($null -ne $declaredCount -or
+                -not $declaration.Success -or
+                -not [long]::TryParse($declaration.Groups[1].Value, [ref]$candidate) -or
+                $candidate -le 0) {
+                return $null
+            }
+            $declaredCount = $candidate
+        }
+        return $declaredCount
+    }
+    finally {
+        $reader.Dispose()
+    }
+}
+
 function Get-ListResponse {
     param(
         [string]$Url,
         [int]$TimeoutSeconds,
         [ValidateRange(1, 10)]
         [int]$MaxAttempts,
-        [ValidateSet('Auto', 'Hosts', 'Adblock', 'Domains')]
+        [ValidateSet('Auto', 'Hosts', 'Adblock', 'Domains', 'AdblockCounted')]
         [string]$Format,
         [ValidateScript({ $_ -gt 0 })]
         [long]$ExpectedDomains,
@@ -194,16 +234,32 @@ function Get-ListResponse {
             $text = if ($null -eq $content) { '' } else {
                 ConvertTo-ListText -Content $content -ContentType $contentType
             }
-            $parsed = Get-DomainsFromContent -Content $text -Format $Format
+            $parserFormat = if ($Format -eq 'AdblockCounted') { 'Adblock' } else { $Format }
+            $parsed = Get-DomainsFromContent -Content $text -Format $parserFormat
             $payloadKind = if ([string]::IsNullOrWhiteSpace($text)) { 'empty' }
             elseif ($text -match '(?i)^\s*(?:429(?=\s|:|$)|too many requests\b)') { 'rate-limit' }
             elseif ($text -match '(?i)^\s*(?:[45]\d{2}(?=\s|:|$)|<!doctype\s+html\b|<html\b)') { 'error-page' }
             else { 'list' }
 
+            $declaredDiagnostic = ''
+            if ($payloadKind -eq 'list' -and $Format -eq 'AdblockCounted') {
+                $declaredCount = Get-AdblockDeclaredEntryCount -Content $text
+                if ($null -eq $declaredCount) {
+                    $payloadKind = 'invalid-declared-count'
+                }
+                else {
+                    $declaredDiagnostic = " declared=$declaredCount"
+                    if ($declaredCount -ne $parsed.Count) {
+                        $payloadKind = 'declared-count-mismatch'
+                    }
+                }
+            }
+
+            # The upstream declaration cannot replace or relax the reviewed bounds.
             if ($payloadKind -eq 'list' -and $parsed.Count -ge $lowerBound -and $parsed.Count -le $upperBound) {
                 return ,$parsed
             }
-            $lastError = "Invalid payload ($payloadKind, bytes=$contentLength). Parsed count outside baseline or error payload: actual=$($parsed.Count) expected=$ExpectedDomains allowed=$lowerBound..$upperBound"
+            $lastError = "Invalid payload ($payloadKind, bytes=$contentLength). Parsed count outside baseline or error payload: actual=$($parsed.Count) expected=$ExpectedDomains allowed=$lowerBound..$upperBound$declaredDiagnostic"
         }
 
         Write-Warning "Source host=$sourceHost attempt=$attempt/$MaxAttempts failed: $lastError"

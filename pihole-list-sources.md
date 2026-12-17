@@ -45,7 +45,7 @@ The CSV is the source of truth. Disabled rows remain documented for review but a
 
 | Enabled | Profiles | Disabled reason | Risk | Format | Source | URL |
 |---|---|---|---|---|---|---|
-| true | Balanced, Strict | N/A | Moderate | Adblock | Threat Intelligence Feeds | https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt |
+| true | Balanced, Strict | N/A | Moderate | AdblockCounted | Threat Intelligence Feeds | https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.txt |
 | true | Balanced, Strict | N/A | Moderate | Domains | Phishing URL Blocklist | https://phishing.army/download/phishing_army_blocklist_extended.txt |
 | false | None | Legacy hostfile retired (HTTP 410); authenticated export not configured | Moderate | Hosts | URLhaus | https://urlhaus.abuse.ch/downloads/hostfile/ |
 | false | None | Legacy hostfile retired (HTTP 410); authenticated export not configured | Moderate | Hosts | ThreatFox | https://threatfox.abuse.ch/downloads/hostfile/ |

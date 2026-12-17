@@ -81,7 +81,7 @@ jobs:
     name: Live source validation
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
@@ -90,3 +90,21 @@ jobs:
       - name: Check all source URLs
         shell: pwsh
         run: ./Validate-BlocklistSources.ps1 -TimeoutSeconds 20
+
+      - name: Validate all live profile builds without publishing
+        shell: pwsh
+        run: |
+          $outputDirectory = Join-Path $env:RUNNER_TEMP 'pihole-validation'
+          foreach ($profileName in @('Balanced', 'Strict', 'Device', 'Policy')) {
+            ./Merge-PiholeBlocklists.ps1 `
+              -SourceCsv ./pihole-blocklist-sources.csv `
+              -ProjectAllowlistPath ./project-allowlist.txt `
+              -ProjectDenylistPath ./project-denylist.txt `
+              -OutputDirectory $outputDirectory `
+              -BuildProfile $profileName `
+              -TimeoutSeconds 60 `
+              -MaxAttempts 3
+            if ($LASTEXITCODE -ne 0) {
+              throw "Profile validation failed: $profileName"
+            }
+          }

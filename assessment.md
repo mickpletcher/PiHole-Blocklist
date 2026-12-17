@@ -1,5 +1,16 @@
 # Repository Assessment
 
+## 2026-12-17 — HaGeZi TIF count drift and publication freshness
+
+The [December 17 job](https://github.com/mickpletcher/PiHole-Blocklist/actions/runs/50028207655/job/154218856587) rejected all three downloads of the full Threat Intelligence Feeds Adblock list: 834,840 unique parsed domains, 17,361,056 bytes per attempt, against 2,224,519 expected (50% tolerance, 1,112,260–3,336,779 allowed). The first consecutive failure on November 28 parsed 871,833. The November 27 last successful generated Balanced metadata recorded 1,307,249 TIF entries and 2,359,574 final domains. The generated branch README reports November 27 10:14:33 UTC; 20 consecutive scheduled failures left all four profiles unpublished since then.
+
+The [upstream December 17 file header](https://github.com/hagezi/dns-blocklists/blob/de32df1caef2ceacb1b7d0587aa8b4d2881e818a/adblock/tif.txt#L1-L14) declares 834,840 entries and a 07:33 UTC modification time, independently corroborated by the [same upstream revision's TIF README](https://github.com/hagezi/dns-blocklists/blob/de32df1caef2ceacb1b7d0587aa8b4d2881e818a/README.md#tif). Upstream [cleanup policy](https://github.com/hagezi/dns-blocklists/blob/de32df1caef2ceacb1b7d0587aa8b4d2881e818a/FAQ.md#sources) documents pruning invalid and inactive domains. The immediate cause is a stale local baseline relative to the reduced full upstream artifact; the exact underlying source or cleanup event responsible for this reduction is unverified. It is not evidence of identical threat coverage.
+
+The proposed repair manually resets only TIF to 834,840, retaining 50% tolerance (417,420–1,252,260), URL, enabled status and Balanced/Strict membership. The new AdblockCounted download format requires the header's positive, unambiguous declared entry count to equal the parsed unique-domain count, in addition to both reviewed count bounds. This catches truncation or unsupported/duplicate rules even inside the new bounds. A declaration is not trusted as a replacement for the baseline or a cryptographic proof of completeness. Other formats and sources are unchanged. No automatic baseline learning, cache fallback, skipped source or publication bypass is introduced.
+
+Run the existing Pester, analyzer, Markdown and inventory checks plus live validation of all four profiles in a temporary directory before merging. The validation workflow builds all profiles read-only, without publishing. After merge, dispatch the daily publication workflow and verify the generated README, all profile metadata, source counts, output hashes, and new generated branch commit. Until those checks pass, the old snapshot is intentionally retained; publication recovery is not established by this patch alone. Investigate any subsequent out-of-range or mismatched header rather than widening tolerance or disabling TIF.
+
+
 ## Community and accessibility review: 2026-11-05
 
 Added contribution, support, security, conduct and accessibility documentation; bug/source/accessibility issue templates; and a PR checklist. README badges point to evidence or guidance without claiming certification. Labeled subscription links complement the wide hosted-list table. Existing MIT licensing and generation behavior are unchanged.
