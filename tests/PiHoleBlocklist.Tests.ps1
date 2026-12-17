@@ -360,17 +360,17 @@ Test,Fixture,https://example.invalid/list.txt,true,Balanced,Adblock,Moderate,2,1
         $row.Format = 'AdblockCounted'
         $row.MaxChangePercent = 50
         $row | Export-Csv $script:sourceCsv -NoTypeInformation
-        InModuleScope PiHoleBlocklist { $script:requestCount = 0 }
+        $script:countedResponses = [System.Collections.Generic.Queue[string]]::new()
+        $incomplete = "[Adblock Plus]`n! Number of entries: 2`n||a.example^"
+        $script:countedResponses.Enqueue($incomplete)
+        $script:countedResponses.Enqueue($incomplete)
+        $script:countedResponses.Enqueue("$incomplete`n||b.example^")
         Mock -ModuleName PiHoleBlocklist Invoke-WebRequest {
-            $script:requestCount++
-            $body = "[Adblock Plus]`n! Number of entries: 2`n||a.example^"
-            if ($script:requestCount -eq 3) {
-                $body += "`n||b.example^"
-            }
-            [pscustomobject]@{ Content = $body; Headers = @{ 'Content-Type' = 'text/plain' } }
+            [pscustomobject]@{ Content = $script:countedResponses.Dequeue(); Headers = @{ 'Content-Type' = 'text/plain' } }
         }
         $result = Invoke-PiHoleListBuild -SourceCsv $script:sourceCsv -ProjectAllowlistPath $script:allowlist -ProjectDenylistPath $script:denylist -OutputDirectory $script:output
         $result.sources[0].parsedDomains | Should -Be 2
+        $script:countedResponses.Count | Should -Be 0
         Should -Invoke -ModuleName PiHoleBlocklist Invoke-WebRequest -Times 3 -Exactly
         Should -Invoke -ModuleName PiHoleBlocklist Start-Sleep -Times 2 -Exactly
     }
