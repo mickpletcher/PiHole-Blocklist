@@ -3,6 +3,7 @@
 ## 2026-12-31
 
 - Protect Balanced and Strict with separate verified November 27 snapshots through January. Keep live checks, allowlist precedence and output limits; report restored counts and verify exact coverage in CI.
+- Retain the checked PR #17 preview for seven days for isolated testing only.
 
 ## 2026-12-17
 

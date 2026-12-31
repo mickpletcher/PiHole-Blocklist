@@ -129,3 +129,12 @@ jobs:
             comm --check-order -23 "$RUNNER_TEMP/removed" "$dir/curated-whitelist.txt" > "$RUNNER_TEMP/unexplained"
             test ! -s "$RUNNER_TEMP/unexplained"
             echo "$file additions: $(comm --check-order -13 ".recovery/Lists/$file" "$dir/$file" | wc -l); allowed removals: $(wc -l < "$RUNNER_TEMP/removed")"
+
+      - name: Save checked lists for the one-server test
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 17
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: recovery-preview-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/pihole-validation/
+          if-no-files-found: error
+          retention-days: 7

@@ -2,7 +2,7 @@
 
 ## 2026-12-31 — Preserve exact profile coverage before rollout
 
-Run 220 parsed 862,852 TIF domains three times. The December 17 draft's count check alone cannot establish safety. Validate the fixed November 27 profile union independently with sorted set differences and allow only current project exceptions. Before publishing, retain the pinned generated commit under a durable reference because publication replaces branch history. Test on one isolated resolver and review stale entries before February 1 UTC. A retained domain is not proof of an active threat.
+Run 220 parsed 862,852 TIF domains three times. The December 17 draft's count check alone cannot establish safety. Validate the fixed November 27 profile union independently with sorted set differences and allow only current project exceptions. Before publishing, retain the pinned generated commit under a durable reference because publication replaces branch history. Use the seven-day checked CI artifact rather than a fresh rebuild. Test on one isolated resolver and review stale entries before February 1 UTC. A retained domain is not proof of an active threat.
 
 ## 2026-12-17 — HaGeZi TIF count drift and publication freshness
 

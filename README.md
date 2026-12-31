@@ -155,6 +155,8 @@ git fetch origin 1aa37ad9eb1f633acedbc937a46866594b559a3d
 git worktree add --detach .recovery 1aa37ad9eb1f633acedbc937a46866594b559a3d
 ```
 
+PR #17 validation saves a seven-day preview artifact after the exact comparison passes. Compare each file's SHA-256 against its profile metadata before isolated testing. Never subscribe a live resolver to the preview.
+
 Keep this worktree out of commits. The build checks pinned SHA-256 and line counts, enforces the union size limit, and reports `restoredBeforeAllowlist` and `recoverySnapshotSha256` in profile metadata. A missing or invalid snapshot stops the build. At 00:00 UTC February 1, 2027 recovery builds stop pending explicit review; the snapshot is not silently dropped.
 
 ## HaGeZi TIF baseline review (December 17, 2026)
