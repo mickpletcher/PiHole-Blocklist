@@ -128,7 +128,9 @@ jobs:
             comm --check-order -23 ".recovery/Lists/$file" "$dir/$file" > "$RUNNER_TEMP/removed"
             comm --check-order -23 "$RUNNER_TEMP/removed" "$dir/curated-whitelist.txt" > "$RUNNER_TEMP/unexplained"
             test ! -s "$RUNNER_TEMP/unexplained"
-            echo "$file additions: $(comm --check-order -13 ".recovery/Lists/$file" "$dir/$file" | wc -l); allowed removals: $(wc -l < "$RUNNER_TEMP/removed")"
+            comm --check-order -13 ".recovery/Lists/$file" "$dir/$file" > "$RUNNER_TEMP/added"
+            echo "$file additions: $(wc -l < "$RUNNER_TEMP/added"); allowed removals: $(wc -l < "$RUNNER_TEMP/removed")"
+          done
 
       - name: Save checked lists for the one-server test
         if: github.event_name == 'pull_request' && github.event.pull_request.number == 17
