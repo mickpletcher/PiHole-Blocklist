@@ -92,7 +92,7 @@ if ($missingColumns.Count -gt 0) {
 }
 
 $allowedProfiles = @('Balanced', 'Strict', 'Device', 'Policy')
-$allowedFormats = @('Auto', 'Hosts', 'Adblock', 'Domains', 'AdblockTld')
+$allowedFormats = @('Auto', 'Hosts', 'Adblock', 'Domains', 'AdblockTld', 'AdblockCounted')
 $allowedRisks = @('Low', 'Moderate', 'High')
 $metadataProblems = [System.Collections.Generic.List[object]]::new()
 

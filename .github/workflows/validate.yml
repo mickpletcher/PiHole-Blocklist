@@ -81,12 +81,62 @@ jobs:
     name: Live source validation
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
+      - name: Fetch fixed November 27 recovery snapshot
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: mickpletcher/PiHole-Blocklist
+          ref: 1aa37ad9eb1f633acedbc937a46866594b559a3d
+          path: .recovery
+          persist-credentials: false
+
       - name: Check all source URLs
         shell: pwsh
         run: ./Validate-BlocklistSources.ps1 -TimeoutSeconds 20
+
+      - name: Validate all live profile builds without publishing
+        shell: pwsh
+        run: |
+          $outputDirectory = Join-Path $env:RUNNER_TEMP 'pihole-validation'
+          foreach ($profileName in @('Balanced', 'Strict', 'Device', 'Policy')) {
+            ./Merge-PiholeBlocklists.ps1 `
+              -SourceCsv ./pihole-blocklist-sources.csv `
+              -ProjectAllowlistPath ./project-allowlist.txt `
+              -ProjectDenylistPath ./project-denylist.txt `
+              -OutputDirectory $outputDirectory `
+              -BuildProfile $profileName `
+              -TimeoutSeconds 60 `
+              -MaxAttempts 3
+            if ($LASTEXITCODE -ne 0) {
+              throw "Profile validation failed: $profileName"
+            }
+          }
+
+      - name: Verify exact coverage against November 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          dir="$RUNNER_TEMP/pihole-validation"
+          for file in curated-blocklist.txt curated-blocklist-strict.txt; do
+            sort -cu "$dir/$file"
+            comm --check-order -23 ".recovery/Lists/$file" "$dir/$file" > "$RUNNER_TEMP/removed"
+            comm --check-order -23 "$RUNNER_TEMP/removed" "$dir/curated-whitelist.txt" > "$RUNNER_TEMP/unexplained"
+            test ! -s "$RUNNER_TEMP/unexplained"
+            comm --check-order -13 ".recovery/Lists/$file" "$dir/$file" > "$RUNNER_TEMP/added"
+            echo "$file additions: $(wc -l < "$RUNNER_TEMP/added"); allowed removals: $(wc -l < "$RUNNER_TEMP/removed")"
+          done
+
+      - name: Save checked lists for the one-server test
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 17
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: recovery-preview-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/pihole-validation/
+          if-no-files-found: error
+          retention-days: 7

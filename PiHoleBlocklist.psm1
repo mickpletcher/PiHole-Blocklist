@@ -138,13 +138,53 @@ function Get-SourceInventory {
     return $rows
 }
 
+# Counted Adblock feeds provide a count in the leading comment header.
+# Treat absent, malformed, duplicated, and overflowing declarations as invalid.
+function Get-AdblockDeclaredEntryCount {
+    param([string]$Content)
+
+    $reader = [System.IO.StringReader]::new($Content)
+    try {
+        if ($reader.ReadLine() -cne '[Adblock Plus]') {
+            return $null
+        }
+
+        $declaredCount = $null
+        while ($null -ne ($line = $reader.ReadLine())) {
+            $line = $line.Trim()
+            if ($line.Length -eq 0) {
+                continue
+            }
+            if (-not $line.StartsWith('!')) {
+                break
+            }
+            if ($line -notmatch '^!\s*Number of entries\b') {
+                continue
+            }
+            $declaration = [regex]::Match($line, '^!\s*Number of entries\s*:\s*([0-9]+)$', [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+            $candidate = 0L
+            if ($null -ne $declaredCount -or
+                -not $declaration.Success -or
+                -not [long]::TryParse($declaration.Groups[1].Value, [ref]$candidate) -or
+                $candidate -le 0) {
+                return $null
+            }
+            $declaredCount = $candidate
+        }
+        return $declaredCount
+    }
+    finally {
+        $reader.Dispose()
+    }
+}
+
 function Get-ListResponse {
     param(
         [string]$Url,
         [int]$TimeoutSeconds,
         [ValidateRange(1, 10)]
         [int]$MaxAttempts,
-        [ValidateSet('Auto', 'Hosts', 'Adblock', 'Domains')]
+        [ValidateSet('Auto', 'Hosts', 'Adblock', 'Domains', 'AdblockCounted')]
         [string]$Format,
         [ValidateScript({ $_ -gt 0 })]
         [long]$ExpectedDomains,
@@ -194,16 +234,32 @@ function Get-ListResponse {
             $text = if ($null -eq $content) { '' } else {
                 ConvertTo-ListText -Content $content -ContentType $contentType
             }
-            $parsed = Get-DomainsFromContent -Content $text -Format $Format
+            $parserFormat = if ($Format -eq 'AdblockCounted') { 'Adblock' } else { $Format }
+            $parsed = Get-DomainsFromContent -Content $text -Format $parserFormat
             $payloadKind = if ([string]::IsNullOrWhiteSpace($text)) { 'empty' }
             elseif ($text -match '(?i)^\s*(?:429(?=\s|:|$)|too many requests\b)') { 'rate-limit' }
             elseif ($text -match '(?i)^\s*(?:[45]\d{2}(?=\s|:|$)|<!doctype\s+html\b|<html\b)') { 'error-page' }
             else { 'list' }
 
+            $declaredDiagnostic = ''
+            if ($payloadKind -eq 'list' -and $Format -eq 'AdblockCounted') {
+                $declaredCount = Get-AdblockDeclaredEntryCount -Content $text
+                if ($null -eq $declaredCount) {
+                    $payloadKind = 'invalid-declared-count'
+                }
+                else {
+                    $declaredDiagnostic = " declared=$declaredCount"
+                    if ($declaredCount -ne $parsed.Count) {
+                        $payloadKind = 'declared-count-mismatch'
+                    }
+                }
+            }
+
+            # The upstream declaration cannot replace or relax the reviewed bounds.
             if ($payloadKind -eq 'list' -and $parsed.Count -ge $lowerBound -and $parsed.Count -le $upperBound) {
                 return ,$parsed
             }
-            $lastError = "Invalid payload ($payloadKind, bytes=$contentLength). Parsed count outside baseline or error payload: actual=$($parsed.Count) expected=$ExpectedDomains allowed=$lowerBound..$upperBound"
+            $lastError = "Invalid payload ($payloadKind, bytes=$contentLength). Parsed count outside baseline or error payload: actual=$($parsed.Count) expected=$ExpectedDomains allowed=$lowerBound..$upperBound$declaredDiagnostic"
         }
 
         Write-Warning "Source host=$sourceHost attempt=$attempt/$MaxAttempts failed: $lastError"
@@ -245,6 +301,29 @@ function ConvertTo-SortedArray {
     $Domains.CopyTo($result)
     [Array]::Sort($result, [System.StringComparer]::Ordinal)
     return ,$result
+}
+
+function Add-RecoverySnapshot {
+    param(
+        [System.Collections.Generic.HashSet[string]]$Domains,
+        [string]$Path,
+        [string]$ExpectedHash,
+        [int]$ExpectedCount,
+        [int]$Limit
+    )
+    if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $ExpectedHash) {
+        throw 'Recovery snapshot checksum mismatch.'
+    }
+    $before = $Domains.Count
+    $lines = [System.IO.File]::ReadAllLines($Path)
+    if ($lines.Length -ne $ExpectedCount) {
+        throw 'Recovery snapshot count mismatch.'
+    }
+    $Domains.UnionWith($lines)
+    if ($Domains.Count -gt $Limit) {
+        throw "Recovery union exceeds MaxOutputDomains=$Limit"
+    }
+    return ($Domains.Count - $before)
 }
 
 function Invoke-PiHoleListBuild {
@@ -321,6 +400,27 @@ function Invoke-PiHoleListBuild {
         Write-Host "[$BuildProfile] $($source.Source): $($parsed.Count) parsed"
     }
 
+    # Never substitute the snapshot for a missing or invalid live feed.
+    $recovered = 0
+    $recoveryHash = $null
+    if ($BuildProfile -in @('Balanced', 'Strict') -and
+        'Threat Intelligence Feeds' -in $selectedSources.Source) {
+        if ([datetime]::UtcNow -ge [datetime]::new(2027, 2, 1, 0, 0, 0, [DateTimeKind]::Utc)) {
+            throw 'Recovery window ended. Review retained domains before publishing.'
+        }
+        $snapshot = if ($BuildProfile -eq 'Balanced') {
+            @{ File = 'curated-blocklist.txt'; Count = 2359574; Hash = 'B62C11992A9FEDAC31611A6A8692409F7D31EDD3DBCD16E2DD8038A56F735051' }
+        }
+        else {
+            @{ File = 'curated-blocklist-strict.txt'; Count = 2383222; Hash = 'CD6B81324B2A837AEA883F6BFBD5427DFC68727BE1186BE7E95885E56F8864C4' }
+        }
+        $recoveryHash = $snapshot.Hash
+        $snapshotPath = Join-Path $PSScriptRoot ".recovery/Lists/$($snapshot.File)"
+        $recovered = Add-RecoverySnapshot -Domains $blockDomains -Path $snapshotPath `
+            -ExpectedHash $recoveryHash -ExpectedCount $snapshot.Count -Limit $MaxOutputDomains
+        Write-Host "[$BuildProfile] Restored before allowlist: $recovered"
+    }
+
     $allowlistContent = Get-Content -LiteralPath $ProjectAllowlistPath -Raw
     $allowlistDomains = Get-DomainsFromContent -Content $allowlistContent -Format Domains
     $projectDenylistContent = Get-Content -LiteralPath $ProjectDenylistPath -Raw
@@ -369,6 +469,8 @@ function Invoke-PiHoleListBuild {
         generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
         profile = $BuildProfile
         sourceCount = $selectedSources.Count
+        recoverySnapshotSha256 = $recoveryHash
+        restoredBeforeAllowlist = $recovered
         blocklistDomains = $blockDomains.Count
         allowlistDomains = $allowlistDomains.Count
         allowlistCollisionsRemoved = $collisionCount
