@@ -87,6 +87,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
+      - name: Fetch fixed November 27 recovery snapshot
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: mickpletcher/PiHole-Blocklist
+          ref: 1aa37ad9eb1f633acedbc937a46866594b559a3d
+          path: .recovery
+          persist-credentials: false
+
       - name: Check all source URLs
         shell: pwsh
         run: ./Validate-BlocklistSources.ps1 -TimeoutSeconds 20
@@ -108,3 +116,16 @@ jobs:
               throw "Profile validation failed: $profileName"
             }
           }
+
+      - name: Verify exact coverage against November 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          dir="$RUNNER_TEMP/pihole-validation"
+          for file in curated-blocklist.txt curated-blocklist-strict.txt; do
+            sort -cu "$dir/$file"
+            comm --check-order -23 ".recovery/Lists/$file" "$dir/$file" > "$RUNNER_TEMP/removed"
+            comm --check-order -23 "$RUNNER_TEMP/removed" "$dir/curated-whitelist.txt" > "$RUNNER_TEMP/unexplained"
+            test ! -s "$RUNNER_TEMP/unexplained"
+            echo "$file additions: $(comm --check-order -13 ".recovery/Lists/$file" "$dir/$file" | wc -l); allowed removals: $(wc -l < "$RUNNER_TEMP/removed")"

@@ -144,6 +144,19 @@ download still stops publication; feeds are never silently skipped.
 
 Windows PowerShell 5.1 is not supported.
 
+## Temporary coverage protection (December 31, 2026)
+
+For Balanced and Strict with the shipped TIF inventory, each successful live build also includes that profile's November 27 published domains before applying the current project allowlist. This is a fixed snapshot, not a rolling union. It can retain obsolete blocks. Device and Policy do not use it. Live feed validation still runs first; a failed download never falls back to an old list.
+
+Both workflows stage the snapshot automatically. For local builds from the repository root, first run:
+
+```sh
+git fetch origin 1aa37ad9eb1f633acedbc937a46866594b559a3d
+git worktree add --detach .recovery 1aa37ad9eb1f633acedbc937a46866594b559a3d
+```
+
+Keep this worktree out of commits. The build checks pinned SHA-256 and line counts, enforces the union size limit, and reports `restoredBeforeAllowlist` and `recoverySnapshotSha256` in profile metadata. A missing or invalid snapshot stops the build. At 00:00 UTC February 1, 2027 recovery builds stop pending explicit review; the snapshot is not silently dropped.
+
 ## HaGeZi TIF baseline review (December 17, 2026)
 
 The full TIF list remains enabled for Balanced and Strict at its existing URL. Its reviewed baseline was reset to 834,840 unique domains (50% tolerance, accepted range 417,420–1,252,260) after the [upstream file header](https://github.com/hagezi/dns-blocklists/blob/de32df1caef2ceacb1b7d0587aa8b4d2881e818a/adblock/tif.txt#L1-L14) and [upstream README](https://github.com/hagezi/dns-blocklists/blob/de32df1caef2ceacb1b7d0587aa8b4d2881e818a/README.md#tif) independently confirmed the count in the [failed job](https://github.com/mickpletcher/PiHole-Blocklist/actions/runs/50028207655/job/154218856587). The prior baseline rejected all three complete-looking downloads. A smaller upstream list does not itself establish equivalent protection.

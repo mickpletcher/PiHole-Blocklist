@@ -38,6 +38,14 @@ jobs:
           git diff --exit-code -- LISTS.md pihole-list-sources.md
           ./Validate-BlocklistSources.ps1 -SkipUrlChecks
 
+      - name: Fetch fixed November 27 recovery snapshot
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: mickpletcher/PiHole-Blocklist
+          ref: 1aa37ad9eb1f633acedbc937a46866594b559a3d
+          path: .recovery
+          persist-credentials: false
+
       - name: Build all profiles
         shell: pwsh
         run: |

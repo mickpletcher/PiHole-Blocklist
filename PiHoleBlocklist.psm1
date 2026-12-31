@@ -303,6 +303,29 @@ function ConvertTo-SortedArray {
     return ,$result
 }
 
+function Add-RecoverySnapshot {
+    param(
+        [System.Collections.Generic.HashSet[string]]$Domains,
+        [string]$Path,
+        [string]$ExpectedHash,
+        [int]$ExpectedCount,
+        [int]$Limit
+    )
+    if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $ExpectedHash) {
+        throw 'Recovery snapshot checksum mismatch.'
+    }
+    $before = $Domains.Count
+    $lines = [System.IO.File]::ReadAllLines($Path)
+    if ($lines.Length -ne $ExpectedCount) {
+        throw 'Recovery snapshot count mismatch.'
+    }
+    $Domains.UnionWith($lines)
+    if ($Domains.Count -gt $Limit) {
+        throw "Recovery union exceeds MaxOutputDomains=$Limit"
+    }
+    return ($Domains.Count - $before)
+}
+
 function Invoke-PiHoleListBuild {
     [CmdletBinding()]
     param(
@@ -377,6 +400,27 @@ function Invoke-PiHoleListBuild {
         Write-Host "[$BuildProfile] $($source.Source): $($parsed.Count) parsed"
     }
 
+    # Never substitute the snapshot for a missing or invalid live feed.
+    $recovered = 0
+    $recoveryHash = $null
+    if ($BuildProfile -in @('Balanced', 'Strict') -and
+        'Threat Intelligence Feeds' -in $selectedSources.Source) {
+        if ([datetime]::UtcNow -ge [datetime]::new(2027, 2, 1, 0, 0, 0, [DateTimeKind]::Utc)) {
+            throw 'Recovery window ended. Review retained domains before publishing.'
+        }
+        $snapshot = if ($BuildProfile -eq 'Balanced') {
+            @{ File = 'curated-blocklist.txt'; Count = 2359574; Hash = 'B62C11992A9FEDAC31611A6A8692409F7D31EDD3DBCD16E2DD8038A56F735051' }
+        }
+        else {
+            @{ File = 'curated-blocklist-strict.txt'; Count = 2383222; Hash = 'CD6B81324B2A837AEA883F6BFBD5427DFC68727BE1186BE7E95885E56F8864C4' }
+        }
+        $recoveryHash = $snapshot.Hash
+        $snapshotPath = Join-Path $PSScriptRoot ".recovery/Lists/$($snapshot.File)"
+        $recovered = Add-RecoverySnapshot -Domains $blockDomains -Path $snapshotPath `
+            -ExpectedHash $recoveryHash -ExpectedCount $snapshot.Count -Limit $MaxOutputDomains
+        Write-Host "[$BuildProfile] Restored before allowlist: $recovered"
+    }
+
     $allowlistContent = Get-Content -LiteralPath $ProjectAllowlistPath -Raw
     $allowlistDomains = Get-DomainsFromContent -Content $allowlistContent -Format Domains
     $projectDenylistContent = Get-Content -LiteralPath $ProjectDenylistPath -Raw
@@ -425,6 +469,8 @@ function Invoke-PiHoleListBuild {
         generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
         profile = $BuildProfile
         sourceCount = $selectedSources.Count
+        recoverySnapshotSha256 = $recoveryHash
+        restoredBeforeAllowlist = $recovered
         blocklistDomains = $blockDomains.Count
         allowlistDomains = $allowlistDomains.Count
         allowlistCollisionsRemoved = $collisionCount

@@ -390,3 +390,30 @@ Test,Fixture,https://example.invalid/list.txt,true,Balanced,Adblock,Moderate,2,1
         } | Should -Throw '*Source CSV is missing required column: DisabledReason*'
     }
 }
+
+Describe 'Temporary exact coverage recovery' {
+    It 'deduplicates overlap and restores missing entries' {
+        InModuleScope PiHoleBlocklist {
+            $path = Join-Path $TestDrive 'pinned.txt'
+            Set-Content -LiteralPath $path -Value @('old.example','shared.example')
+            $hash = (Get-FileHash -LiteralPath $path).Hash
+            $domains = [System.Collections.Generic.HashSet[string]]::new()
+            $domains.UnionWith([string[]]@('new.example','shared.example'))
+            Add-RecoverySnapshot $domains $path $hash 2 3 | Should -Be 1
+            $domains.SetEquals([string[]]@('old.example','new.example','shared.example')) | Should -BeTrue
+        }
+    }
+
+    It 'refuses a missing, altered, miscounted or oversized snapshot' {
+        InModuleScope PiHoleBlocklist {
+            $path = Join-Path $TestDrive 'invalid.txt'
+            $domains = [System.Collections.Generic.HashSet[string]]::new()
+            { Add-RecoverySnapshot $domains $path 'bad' 1 10 } | Should -Throw
+            Set-Content -LiteralPath $path -Value @('first.example','second.example')
+            $hash = (Get-FileHash -LiteralPath $path).Hash
+            { Add-RecoverySnapshot $domains $path 'bad' 2 10 } | Should -Throw '*checksum*'
+            { Add-RecoverySnapshot $domains $path $hash 1 10 } | Should -Throw '*count mismatch*'
+            { Add-RecoverySnapshot $domains $path $hash 2 1 } | Should -Throw '*MaxOutputDomains*'
+        }
+    }
+}

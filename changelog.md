@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-31
+
+- Protect Balanced and Strict with separate verified November 27 snapshots through January. Keep live checks, allowlist precedence and output limits; report restored counts and verify exact coverage in CI.
+
 ## 2026-12-17
 
 - Reviewed the full HaGeZi TIF upstream release and manually corrected its stale expected count from 2,224,519 to 834,840; retain 50% tolerance and the original URL, enablement and profile membership.
