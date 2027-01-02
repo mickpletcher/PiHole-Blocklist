@@ -1,0 +1,80 @@
+{
+  "generatedAtUtc": "2027-01-02T10:10:12.9011240Z",
+  "profile": "Policy",
+  "sourceCount": 9,
+  "recoverySnapshotSha256": null,
+  "restoredBeforeAllowlist": 0,
+  "blocklistDomains": 181135,
+  "allowlistDomains": 9,
+  "allowlistCollisionsRemoved": 6,
+  "projectDenylistDomains": 15,
+  "projectDenylistCollisionsRemoved": 0,
+  "elapsedSeconds": 3.21,
+  "outputFile": "curated-blocklist-policy.txt",
+  "outputSha256": "A0EC407D95E05DCF753FCC19CF05C66EC066EF48A319A1AEEA5939D7157D13DB",
+  "sources": [
+    {
+      "source": "StevenBlack Fake News",
+      "parsedDomains": 2187,
+      "exclusiveDomains": 2187,
+      "expectedDomains": 2187,
+      "maxChangePercent": 100.0
+    },
+    {
+      "source": "Hagezi DynDNS Blocklist",
+      "parsedDomains": 1862,
+      "exclusiveDomains": 1862,
+      "expectedDomains": 1524,
+      "maxChangePercent": 100.0
+    },
+    {
+      "source": "Hagezi Badware Hoster",
+      "parsedDomains": 1374,
+      "exclusiveDomains": 1344,
+      "expectedDomains": 1258,
+      "maxChangePercent": 100.0
+    },
+    {
+      "source": "Hagezi Anti-Piracy",
+      "parsedDomains": 66560,
+      "exclusiveDomains": 66554,
+      "expectedDomains": 39740,
+      "maxChangePercent": 75.0
+    },
+    {
+      "source": "Hagezi URL Shortener Blocklist",
+      "parsedDomains": 9351,
+      "exclusiveDomains": 9241,
+      "expectedDomains": 9904,
+      "maxChangePercent": 75.0
+    },
+    {
+      "source": "Hagezi Encrypted DNS/VPN/TOR Bypass",
+      "parsedDomains": 15427,
+      "exclusiveDomains": 15394,
+      "expectedDomains": 16965,
+      "maxChangePercent": 75.0
+    },
+    {
+      "source": "Hagezi Fake DNS Blocklist",
+      "parsedDomains": 9691,
+      "exclusiveDomains": 9690,
+      "expectedDomains": 16764,
+      "maxChangePercent": 75.0
+    },
+    {
+      "source": "Hagezi Pop-Up Ads",
+      "parsedDomains": 74965,
+      "exclusiveDomains": 74769,
+      "expectedDomains": 53391,
+      "maxChangePercent": 75.0
+    },
+    {
+      "source": "Hagezi SafeSearch Not Supported",
+      "parsedDomains": 100,
+      "exclusiveDomains": 100,
+      "expectedDomains": 206,
+      "maxChangePercent": 100.0
+    }
+  ]
+}
